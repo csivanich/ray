@@ -43,7 +43,6 @@ def test_generate_self_signed_tls_certs_usable_for_ssl():
 def test_get_default_grpc_root_certificates_returns_certifi_bytes(monkeypatch):
     import certifi
     from pathlib import Path
-    from ray._common.tls_utils import get_default_grpc_root_certificates
 
     monkeypatch.delenv("GRPC_DEFAULT_SSL_ROOTS_FILE_PATH", raising=False)
 
@@ -52,8 +51,6 @@ def test_get_default_grpc_root_certificates_returns_certifi_bytes(monkeypatch):
 
 
 def test_get_default_grpc_root_certificates_honors_grpc_env(monkeypatch):
-    from ray._common.tls_utils import get_default_grpc_root_certificates
-
     monkeypatch.setenv("GRPC_DEFAULT_SSL_ROOTS_FILE_PATH", "/some/path")
     assert get_default_grpc_root_certificates() is None
 

@@ -1,6 +1,7 @@
 """TLS utilities shared across Ray libraries (e.g. Serve)."""
 
 import datetime
+import functools
 import os
 import socket
 from typing import Optional, Tuple
@@ -101,15 +102,8 @@ def load_certs_from_env():
     return server_cert_chain, private_key, ca_cert
 
 
-def get_default_grpc_root_certificates() -> Optional[bytes]:
-    """Default root CA bundle for gRPC client credentials when none is set.
-
-    Returns ``None`` if ``GRPC_DEFAULT_SSL_ROOTS_FILE_PATH`` is set in the
-    environment, so gRPC's own root-store override mechanism is honored.
-    Otherwise returns the bytes of ``certifi``'s Mozilla CA bundle.
-    """
-    if "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH" in os.environ:
-        return None
+@functools.lru_cache(maxsize=1)
+def _read_certifi_bundle() -> bytes:
     try:
         import certifi
     except ImportError as e:
@@ -120,3 +114,17 @@ def get_default_grpc_root_certificates() -> Optional[bytes]:
 
     with open(certifi.where(), "rb") as f:
         return f.read()
+
+
+def get_default_grpc_root_certificates() -> Optional[bytes]:
+    """Default root CA bundle for gRPC client credentials when none is set.
+
+    Returns ``None`` if ``GRPC_DEFAULT_SSL_ROOTS_FILE_PATH`` is set in the
+    environment, so gRPC's own root-store override mechanism is honored.
+    Otherwise returns the bytes of ``certifi``'s Mozilla CA bundle (cached
+    after the first read so reconnects within a process see a consistent
+    bundle).
+    """
+    if "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH" in os.environ:
+        return None
+    return _read_certifi_bundle()
