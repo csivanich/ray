@@ -43,19 +43,19 @@ def _patch_ssl_channel_credentials_capture(monkeypatch):
     """Patch grpc.ssl_channel_credentials so callers can capture root_certificates.
 
     The patched function records the value passed for ``root_certificates`` and
-    raises ``Stop`` to short-circuit the rest of channel construction (matching
+    raises ``_CredentialsCapture`` to short-circuit the rest of channel construction (matching
     the style used elsewhere in this file).
     """
 
-    class Stop(Exception):
+    class _CredentialsCapture(Exception):
         def __init__(self, root_certificates):
             self.root_certificates = root_certificates
 
     def mock_gen_credentials(root_certificates=None, *args, **kwargs):
-        raise Stop(root_certificates)
+        raise _CredentialsCapture(root_certificates)
 
     monkeypatch.setattr(grpc, "ssl_channel_credentials", mock_gen_credentials)
-    return Stop
+    return _CredentialsCapture
 
 
 def test_grpc_client_secure_uses_certifi_by_default(monkeypatch):
@@ -67,10 +67,10 @@ def test_grpc_client_secure_uses_certifi_by_default(monkeypatch):
     monkeypatch.delenv("RAY_USE_TLS", raising=False)
     monkeypatch.delenv("GRPC_DEFAULT_SSL_ROOTS_FILE_PATH", raising=False)
 
-    Stop = _patch_ssl_channel_credentials_capture(monkeypatch)
+    CredentialsCapture = _patch_ssl_channel_credentials_capture(monkeypatch)
 
     expected = Path(certifi.where()).read_bytes()
-    with pytest.raises(Stop) as stop:
+    with pytest.raises(CredentialsCapture) as stop:
         Worker(secure=True)
     assert stop.value.root_certificates == expected
 
@@ -81,9 +81,9 @@ def test_grpc_client_secure_honors_grpc_default_ssl_roots_file_path(monkeypatch)
     monkeypatch.delenv("RAY_USE_TLS", raising=False)
     monkeypatch.setenv("GRPC_DEFAULT_SSL_ROOTS_FILE_PATH", "/some/path")
 
-    Stop = _patch_ssl_channel_credentials_capture(monkeypatch)
+    CredentialsCapture = _patch_ssl_channel_credentials_capture(monkeypatch)
 
-    with pytest.raises(Stop) as stop:
+    with pytest.raises(CredentialsCapture) as stop:
         Worker(secure=True)
     assert stop.value.root_certificates is None
 
