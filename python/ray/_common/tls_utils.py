@@ -3,7 +3,7 @@
 import datetime
 import os
 import socket
-from typing import Tuple
+from typing import Optional, Tuple
 
 from ray._common.network_utils import (
     get_localhost_ip,
@@ -99,3 +99,24 @@ def load_certs_from_env():
         ca_cert = f.read()
 
     return server_cert_chain, private_key, ca_cert
+
+
+def get_default_grpc_root_certificates() -> Optional[bytes]:
+    """Default root CA bundle for gRPC client credentials when none is set.
+
+    Returns ``None`` if ``GRPC_DEFAULT_SSL_ROOTS_FILE_PATH`` is set in the
+    environment, so gRPC's own root-store override mechanism is honored.
+    Otherwise returns the bytes of ``certifi``'s Mozilla CA bundle.
+    """
+    if "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH" in os.environ:
+        return None
+    try:
+        import certifi
+    except ImportError as e:
+        raise ImportError(
+            "Loading the default gRPC root CA bundle requires `certifi`. "
+            "Install it with: pip install certifi"
+        ) from e
+
+    with open(certifi.where(), "rb") as f:
+        return f.read()
