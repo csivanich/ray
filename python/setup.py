@@ -402,6 +402,7 @@ if setup_spec.type == SetupType.RAY:
 # new releases candidates.
 if setup_spec.type == SetupType.RAY:
     setup_spec.install_requires = [
+        "certifi",
         "click>=7.0",
         "filelock",
         "jsonschema",
