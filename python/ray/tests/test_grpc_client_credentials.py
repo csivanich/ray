@@ -39,21 +39,53 @@ def test_grpc_client_credentials_are_passed_to_channel(monkeypatch):
     assert stop.value.credentials.name == "test"
 
 
-def test_grpc_client_credentials_are_generated(monkeypatch):
-    # Test that credentials are generated when secure is True, but _credentials
-    # isn't passed.
-    class Stop(Exception):
-        def __init__(self, result):
-            self.result = result
+def _patch_ssl_channel_credentials_capture(monkeypatch):
+    """Patch grpc.ssl_channel_credentials so callers can capture root_certificates.
 
-    def mock_gen_credentials():
-        raise Stop("ssl_channel_credentials called")
+    The patched function records the value passed for ``root_certificates`` and
+    raises ``Stop`` to short-circuit the rest of channel construction (matching
+    the style used elsewhere in this file).
+    """
+
+    class Stop(Exception):
+        def __init__(self, root_certificates):
+            self.root_certificates = root_certificates
+
+    def mock_gen_credentials(root_certificates=None, *args, **kwargs):
+        raise Stop(root_certificates)
 
     monkeypatch.setattr(grpc, "ssl_channel_credentials", mock_gen_credentials)
+    return Stop
+
+
+def test_grpc_client_secure_uses_certifi_by_default(monkeypatch):
+    """When secure=True and no override env vars are set, root_certificates
+    should be the bytes of certifi's CA bundle."""
+    import certifi
+    from pathlib import Path
+
+    monkeypatch.delenv("RAY_USE_TLS", raising=False)
+    monkeypatch.delenv("GRPC_DEFAULT_SSL_ROOTS_FILE_PATH", raising=False)
+
+    Stop = _patch_ssl_channel_credentials_capture(monkeypatch)
+
+    expected = Path(certifi.where()).read_bytes()
+    with pytest.raises(Stop) as stop:
+        Worker(secure=True)
+    assert stop.value.root_certificates == expected
+
+
+def test_grpc_client_secure_honors_grpc_default_ssl_roots_file_path(monkeypatch):
+    """When GRPC_DEFAULT_SSL_ROOTS_FILE_PATH is set, root_certificates should
+    be None so gRPC reads the file path itself."""
+    monkeypatch.delenv("RAY_USE_TLS", raising=False)
+    monkeypatch.setenv("GRPC_DEFAULT_SSL_ROOTS_FILE_PATH", "/some/path")
+
+    Stop = _patch_ssl_channel_credentials_capture(monkeypatch)
 
     with pytest.raises(Stop) as stop:
         Worker(secure=True)
-    assert stop.value.result == "ssl_channel_credentials called"
+    assert stop.value.root_certificates is None
 
 
 if __name__ == "__main__":

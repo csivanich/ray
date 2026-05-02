@@ -261,8 +261,15 @@ class Worker:
                 # init_grpc_channel will handle this via load_certs_from_env()
                 credentials = None
             else:
-                # Default SSL credentials (no specific certs)
-                credentials = grpc.ssl_channel_credentials()
+                # Default to certifi's Mozilla CA bundle so we get a maintained
+                # set of public roots instead of grpc's bundled (often stale)
+                # roots.pem. If GRPC_DEFAULT_SSL_ROOTS_FILE_PATH is set the
+                # helper returns None and grpc honors the env var itself.
+                from ray._common.tls_utils import get_default_grpc_root_certificates
+
+                credentials = grpc.ssl_channel_credentials(
+                    root_certificates=get_default_grpc_root_certificates()
+                )
 
         # Create channel with auth interceptors via helper
         # This automatically adds auth interceptors when token auth is enabled
